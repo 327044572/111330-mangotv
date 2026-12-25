@@ -1,0 +1,12 @@
+{
+  "id": "com.111330.mangotv",
+  "name": "芒果TV",
+  "version": "2.0.3",
+  "description": "芒果TV MTV 本地转 MP4：客户端下载的 .mtv 本身就是 MP4，直接复制或无损封装",
+  "author": "111330",
+  "icon": "icon.png",
+  "standalone": true,
+  "main": "main.js",
+  "minAppVersion": "2.13.0",
+  "permissions": []
+}

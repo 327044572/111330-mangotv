@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>芒果TV MTV 转 MP4</title>
+  <link rel="stylesheet" href="../kit/ui/kit.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="kit">
+  <header class="kit-header">
+    <div class="kit-brand">
+      <h1 data-kit-text="title">芒果TV MTV 转 MP4</h1>
+      <span class="kit-muted" data-kit-text="version"></span>
+    </div>
+    <nav class="kit-tabs">
+      <button class="kit-tab active" data-view="transcode">转码</button>
+      <button class="kit-tab" data-view="jobs">转码任务 <span class="kit-count kit-hidden" id="job-count"></span></button>
+      <button class="kit-tab" data-view="history">历史记录</button>
+      <button class="kit-tab" data-view="settings">设置</button>
+    </nav>
+    <div class="kit-header-actions">
+      <span class="kit-badge" id="ffmpeg-state">检查 ffmpeg…</span>
+      <button class="kit-btn sm ghost" data-kit="open-dir" type="button">打开输出目录</button>
+    </div>
+  </header>
+
+  <main class="kit-main">
+    <section class="kit-view active" id="view-transcode">
+      <!-- 芒果 .mtv 不需要老版客户端：明确告诉用户，不要去找转换器 -->
+      <div class="kit-card mg-info-card">
+        <div class="kit-card-header">
+          <h2>不用老版客户端，也不用解密工具</h2>
+          <span class="kit-spacer"></span>
+          <span class="kit-badge mg-badge-ok">.mtv 就是 MP4</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="mg-hint">
+            芒果TV 客户端下载的 <b>.mtv</b> 文件本身就是标准 MP4，只是扩展名不一样；
+            这个插件把它复制 / 封装成通用的 <b>.mp4</b>，原文件保留不动。
+            不需要安装老版本客户端，也不需要任何转换器。
+          </div>
+          <div class="kit-hint mg-hint">
+            如果某个文件嗅探不出来、ffmpeg 也读不了，多半是没下载完整或还没合并；
+            回客户端重新下载一次再转，不要在转换工具上耗时间。
+          </div>
+        </div>
+      </div>
+
+      <!-- 老版客户端下载：一直显示，正常 .mtv 用不到，加密版 / 打不开时才需要 -->
+      <div class="kit-card mg-old-card" id="old-client-card">
+        <div class="kit-card-header">
+          <h2>老版客户端下载</h2>
+          <span class="kit-spacer"></span>
+          <span class="kit-badge mg-badge-warn">备用</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="mg-hint">
+            正常的 .mtv 不用装老版客户端，这个链接平时用不到。
+            只有转码提示「连重编码都读不了」「可能是加密版」时，才换老版客户端重新下载，再回来转一次。
+          </div>
+          <div class="kit-row mg-actions">
+            <button class="kit-btn primary" id="btn-old-client" type="button">下载老版客户端</button>
+            <a class="kit-hint" href="https://wwbve.lanzoub.com/b00g4oezdi" target="_blank" rel="noreferrer">
+              蓝奏云分享页：https://wwbve.lanzoub.com/b00g4oezdi
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 选文件 -->
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>选择 MTV 文件</h2>
+          <span class="kit-sub">客户端下载的片子一般是一堆 .mtv；整个目录加进来会自动递归找</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="kit-row mg-actions">
+            <button class="kit-btn primary" id="btn-add-files" type="button">添加文件</button>
+            <button class="kit-btn" id="btn-add-dir" type="button">添加整个目录</button>
+            <button class="kit-btn ghost" id="btn-clear-files" type="button">清空列表</button>
+          </div>
+          <div class="mg-urlrow mg-pathrow">
+            <input class="kit-input" id="mtv-path" type="text" spellcheck="false"
+                   placeholder="也可以直接粘贴 .mtv 文件或文件夹路径，回车添加">
+            <button class="kit-btn" id="btn-add-path" type="button">添加路径</button>
+          </div>
+          <div id="mtv-list" class="mg-file-list"></div>
+          <div class="kit-hint" id="mtv-summary"></div>
+        </div>
+      </div>
+
+      <!-- 开始 -->
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>开始转码</h2>
+          <span class="kit-sub">普通 .mtv 直接复制，画质不变、几乎秒完成</span>
+        </div>
+        <div class="kit-card-body">
+          <div class="mg-modes">
+            <label class="mg-mode"><input type="radio" name="mode" value="auto"><span><b>自动</b><em>是 MP4 就直接复制，否则无损封装，失败再重编码</em></span></label>
+            <label class="mg-mode"><input type="radio" name="mode" value="copy"><span><b>仅无损封装</b><em>最快，画质不变；失败就报错</em></span></label>
+            <label class="mg-mode"><input type="radio" name="mode" value="reencode"><span><b>强制重编码</b><em>转成标准 H.264 + AAC，兼容性最好，较慢</em></span></label>
+          </div>
+          <div class="kit-field">
+            <label for="out-dir">输出目录</label>
+            <div class="kit-row nowrap">
+              <input class="kit-input" id="out-dir" data-setting="outputDir" type="text" spellcheck="false" placeholder="留空就用默认下载目录">
+              <button class="kit-btn" id="btn-pick-out" type="button">选择目录</button>
+            </div>
+            <div class="kit-hint">转好的 MP4 放这里；重名会自动加 _1、_2，不会覆盖已有的文件。</div>
+          </div>
+          <div class="kit-row mg-actions">
+            <button class="kit-btn primary lg" id="btn-start" type="button">开始转码</button>
+            <span class="kit-hint" id="start-hint"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kit-view" id="view-jobs">
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>转码任务</h2>
+          <span class="kit-spacer"></span>
+          <button class="kit-btn sm" id="btn-clear-jobs" type="button">清除已完成</button>
+        </div>
+        <div class="kit-card-body" id="jobs"></div>
+      </div>
+    </section>
+
+    <section class="kit-view" id="view-history">
+      <div class="kit-card">
+        <div class="kit-card-header">
+          <h2>历史记录</h2>
+          <span class="kit-sub">转好的 MP4 会记在这里，可以搜标题、找文件</span>
+        </div>
+        <div class="kit-card-body" id="history"></div>
+      </div>
+    </section>
+
+    <section class="kit-view" id="view-settings">
+      <div class="kit-card">
+        <div class="kit-card-header"><h2>设置</h2></div>
+        <div class="kit-card-body">
+          <div class="kit-field">
+            <label for="download-dir">默认输出目录</label>
+            <div class="kit-row nowrap">
+              <input class="kit-input" id="download-dir" data-setting="downloadDir" placeholder="留空就用默认下载目录">
+              <button class="kit-btn" data-pick-dir="downloadDir" type="button">选择目录</button>
+            </div>
+            <div class="kit-hint">当前：<span data-kit-text="download-dir">…</span></div>
+          </div>
+          <div class="kit-field">
+            <label>组件（ffmpeg）</label>
+            <div id="tools"></div>
+            <div class="kit-hint">
+              普通 .mtv 复制不需要 ffmpeg；只有嗅探不到 MP4、要无损封装或重编码时才用。
+              从客户端的组件市场装一次就行。
+              极少数加密版 .mtv 连重编码都读不了时，要换老版客户端重新下载：
+              <a href="https://wwbve.lanzoub.com/b00g4oezdi" target="_blank" rel="noreferrer">老版客户端下载</a>。
+            </div>
+          </div>
+          <div class="mg-note">
+            这个插件只做「本地转码」：先把片子用芒果TV 客户端下到本机，再在这里转成 MP4。
+            不解析网页、不下载视频，也<b>不破解 DRM</b>。
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../kit/ui/kit.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
